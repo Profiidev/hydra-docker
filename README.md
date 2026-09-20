@@ -14,6 +14,29 @@ login. Local accounts keep working there, so a single image covers both and
 
 [pr]: https://github.com/NixOS/hydra/pull/1847
 
+## Published images
+
+`.github/workflows/release.yml` builds both variants for `linux/amd64` and
+`linux/arm64` on every push to `main` and every `v*.*.*` tag, and pushes them
+to GHCR:
+
+```
+ghcr.io/<owner>/<repo>/hydra
+ghcr.io/<owner>/<repo>/hydra-oidc
+```
+
+Pull requests build without pushing. Each platform is pushed under a
+`staging-linux-<arch>` tag, then merged into one multi-arch manifest carrying
+the tags `docker/metadata-action` derives from the ref. The Nix store is
+cached between runs, which matters most for `hydra-oidc` — its queue runner
+and evaluator are Rust and are not always in `cache.nixos.org`.
+
+To use a published image instead of building locally, put it in `.env`:
+
+```sh
+HYDRA_IMAGE=ghcr.io/<owner>/<repo>/hydra-oidc:latest
+```
+
 ## Build and run
 
 ```sh
