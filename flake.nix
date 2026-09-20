@@ -141,6 +141,16 @@
             name = "hydra";
             hydraPkgs = [ pkgs.hydra ];
           };
+
+          oidcPkgs = hydra-oidc.packages.${pkgs.stdenv.hostPlatform.system};
+
+          # PR #1847 hardcodes the hydra_roles claim and takes its values as
+          # Hydra role names. The patch adds roles_claim and a <role_mapping>
+          # block, so a provider that can only present its own group names
+          # works too.
+          oidcHydra = oidcPkgs.hydra.overrideAttrs (old: {
+            patches = (old.patches or [ ]) ++ [ ./patches/oidc-role-mapping.patch ];
+          });
         in {
           inherit entrypoint image;
           default = image;
@@ -148,10 +158,10 @@
           # nixpkgs' hydra, plus generic OIDC providers configured in hydra.conf.
           image-oidc = mkImage {
             name = "hydra-oidc";
-            hydraPkgs = with hydra-oidc.packages.${pkgs.stdenv.hostPlatform.system}; [
-              hydra
-              hydra-evaluator
-              hydra-queue-runner
+            hydraPkgs = [
+              oidcHydra
+              oidcPkgs.hydra-evaluator
+              oidcPkgs.hydra-queue-runner
             ];
             extraEnv = [ "HYDRA_QUEUE_RUNNER_CONFIG=/etc/hydra/queue-runner.toml" ];
           };

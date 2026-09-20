@@ -1,0 +1,57 @@
+diff --git a/lib/Hydra/Controller/User.pm b/lib/Hydra/Controller/User.pm
+index fb8a132..72185f2 100644
+--- a/lib/Hydra/Controller/User.pm
++++ b/lib/Hydra/Controller/User.pm
+@@ -307,18 +307,44 @@ sub oidc_callback :Path('/oidc-callback') Args(1) {
+         username => $provider_name . ":" . $claims->{sub},
+     );
+ 
+-    # If a hydra_roles claim was presented, set roles with it.
+-    # We don't support any kind of role mapping other than this at the moment; you have to
+-    # explicitly configure your IDP to present the hydra_roles claim in the ID token with the
+-    # desired list of roles. I tested this with a couple of IDP's and it worked:
++    # Set roles from a claim in the ID token. By default the claim is
++    # hydra_roles and its values are Hydra role names, so the IDP has to be
++    # configured to present them:
+     #  * Keycloak: You need to set up a "protocol mapper" to bind client-scoped role values to
+     #    ID token claims
+     #  * Kanidm: You have to use `kanidm system oauth2 update-claim-map`
+-    if ($claims->{hydra_roles}) {
+-        # Take the intersection of hydra_roles that are in valid_roles
++    # Providers that can only present their own group names instead can name
++    # that claim with roles_claim and translate the groups with a
++    # <role_mapping> block, in the same shape as the LDAP one:
++    #
++    #   <provider keycloak>
++    #     roles_claim = groups
++    #     <role_mapping>
++    #       hydra-admins = admin
++    #       hydra-admins = restart-jobs
++    #       hydra-users = eval-jobset
++    #     </role_mapping>
++    #   </provider>
++    my $provider_config = $c->config->{oidc}->{provider}->{$provider_name};
++    my $roles_claim = $provider_config->{roles_claim} // "hydra_roles";
++    my $claimed_roles = $claims->{$roles_claim};
++
++    if (defined $claimed_roles) {
++        my @claimed = ref $claimed_roles eq "ARRAY" ? @{$claimed_roles} : ($claimed_roles);
++        my @candidates;
++
++        if (defined $provider_config->{role_mapping}) {
++            my $mapping = Hydra::Config::normalize_ldap_role_mappings($provider_config->{role_mapping});
++            for my $group (@claimed) {
++                push @candidates, @{$mapping->{$group}} if defined $mapping->{$group};
++            }
++        } else {
++            @candidates = map { Hydra::Config::normalize_role_name($_) } @claimed;
++        }
++
++        # Take the intersection of the claimed roles and valid_roles
+         my %valid_roles = map { $_ => 1 } @{Hydra::Config::valid_roles()};
+-        my @normalized_roles = map { Hydra::Config::normalize_role_name($_) } @{$claims->{hydra_roles}};
+-        my @roles = grep { $valid_roles{$_} } @normalized_roles;
++        my @roles = grep { $valid_roles{$_} } @candidates;
+         $c->user->setRoles(@roles);
+     }
+ 
