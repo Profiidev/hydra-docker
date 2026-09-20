@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hydra
+      POSTGRES_PASSWORD: hydra
+      POSTGRES_DB: hydra
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hydra"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  hydra:
+    image: ${HYDRA_IMAGE:-hydra:latest}
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    ports: ["3000:3000"]
+    # Needed for the nix sandbox; drop it and keep sandbox = false in nix.conf.
+    privileged: true
+    environment:
+      # hydra:latest reads HYDRA_DBI, hydra-oidc:latest reads HYDRA_DATABASE_URL.
+      HYDRA_DBI: "dbi:Pg:dbname=hydra;host=db;user=hydra;password=hydra;"
+      HYDRA_DATABASE_URL: "postgres://hydra:hydra@db:5432/hydra"
+      HYDRA_BASE_URI: "http://localhost:3000"
+      HYDRA_ADMIN_USER: admin
+      HYDRA_ADMIN_PASSWORD: admin
+    volumes:
+      - hydra:/var/lib/hydra
+      - nix:/nix
+      # Your own configs. Delete a line to fall back to the generated default.
+      - ./config/hydra.conf:/etc/hydra/hydra.conf:ro
+      - ./config/nix.conf:/etc/nix/nix.conf:ro
+      - ./config/machines:/etc/nix/machines:ro
+      # OIDC client secret, referenced by client_secret_file in hydra.conf.
+      # - ./config/oidc-client-secret:/etc/hydra/oidc-client-secret:ro
+
+volumes:
+  pgdata:
+  hydra:
+  nix:
