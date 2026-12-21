@@ -224,8 +224,10 @@ jobs:
     steps:
       # The staging tags are platform children of the merged manifest, so they
       # stay; each run overwrites them instead of adding more.
-      - uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1
+      - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           package: ${{ matrix.package }}
-          exclude-tags: "staging-*"
+          exclude-tags: "v*,latest,main,staging-*"
           delete-untagged: true
+          # warn in the log if any multi-arch image is missing platform manifests
+          validate: true
